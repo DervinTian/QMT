@@ -1,6 +1,7 @@
 #include <iostream>
 #include <cassert>
 #include <fstream>
+#include <queue>
 
 #include "disk.h"
 #include "globals_disk.h"
