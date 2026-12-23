@@ -52,7 +52,7 @@ uint64_t map_new_page(uint32_t disk_block) {
     return new_page_address;
 }
 
-void update_lru_bits() {
+void update_lru_bits(uint64_t used_address) {
     return;
 }
 
@@ -139,10 +139,10 @@ std::vector<std::string> convert_page_to_string(char page_contents[]){
           | static_cast<unsigned char>(page_contents[1]);
     
     std::string temp_string;
-    for(int i = 0; i < size; ++i){
+    for(int i = 0; i < size - 2; ++i){
         char value = page_contents[i + 2];
         if(value == 0){
-            if(str_vector.size() > 0){
+            if(temp_string.size() > 0){
                 str_vector.push_back(temp_string);
             }
             temp_string.clear();
@@ -152,4 +152,28 @@ std::vector<std::string> convert_page_to_string(char page_contents[]){
     }
 
     return str_vector;
+}
+
+void convert_string_to_page(const std::vector<std::string> &vectorized_page_contents, Page* page_ptr){
+    size_t num_bytes_used = 2;
+    int running_page_idx = 2;
+    for(int i = 0; i < vectorized_page_contents.size(); ++i){
+        num_bytes_used += vectorized_page_contents[i].size() + 1;
+        for(int j = 0; j < vectorized_page_contents[i].size(); ++j){
+            page_ptr->page_contents[running_page_idx] = vectorized_page_contents[i][j];
+            running_page_idx++;
+        }
+        page_ptr->page_contents[running_page_idx] = '\0';
+        running_page_idx++;
+    }
+
+    unsigned char first_byte  = (num_bytes_used >> 8) & 0xFF;
+    unsigned char second_byte = num_bytes_used & 0xFF;
+
+    page_ptr->page_contents[0] = first_byte;
+    page_ptr->page_contents[1] = second_byte;
+
+    page_ptr->dirty_bit = 1;
+
+    update_lru_bits(page_ptr->virtual_addy);
 }
