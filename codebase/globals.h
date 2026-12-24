@@ -48,7 +48,9 @@ enum error_codes{
     UNKNWON_SORT,
     INVALID_CMP,
     UNKNOWN_CMP,
-    DIFF_SCHEMAS
+    DIFF_SCHEMAS,
+    DISK_UNBOUND,
+    VIRTUAL_ADDR_UNKNOWN
 };
 
 enum math_modes{

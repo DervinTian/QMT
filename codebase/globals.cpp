@@ -206,6 +206,14 @@ void exit_with_error(int error_code, std::string message){
         std::cout << "Schemas differ across the two tables!\n";
         exit(17);
     }
+    else if(error_code == DISK_UNBOUND){
+        std::cout << "Disk block using too many bytes, largest allowed is " << BLOCK_SIZE << " and reported use is " << message << std::endl;
+        exit(18);
+    }
+    else if(error_code == VIRTUAL_ADDR_UNKNOWN){
+        std::cout << "Virtual address of " << message << " has not been mapped yet\n";
+        exit(19);
+    }
 }
 
 /*
