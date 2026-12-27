@@ -50,7 +50,8 @@ enum error_codes{
     UNKNOWN_CMP,
     DIFF_SCHEMAS,
     DISK_UNBOUND,
-    VIRTUAL_ADDR_UNKNOWN
+    VIRTUAL_ADDR_UNKNOWN,
+    UNKNOWN_VALUE
 };
 
 enum math_modes{

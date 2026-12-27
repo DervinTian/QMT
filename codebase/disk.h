@@ -2,6 +2,7 @@
 #include <iostream>
 
 #include "globals_disk.h"
+#include "ram.h"
 #include "globals.h"
 
 /*

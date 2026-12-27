@@ -20,6 +20,7 @@ namespace fs = std::filesystem;
 #include "globals.h"
 #include "globals_disk.h"
 #include "disk.h"
+#include "ram.h"
 
 /*
 Implementation for the SELECT function

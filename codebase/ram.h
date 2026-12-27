@@ -10,11 +10,14 @@
 #include <unordered_set>
 #include <set>
 
+#include "globals.h"
+
 const uint32_t PAGE_SIZE = 512;
-const uint32_t NUM_PAGES = 64;
+const uint32_t NUM_PAGES = 64; // Need to pin one page, the config page that holds the metadata for the disk_size and all that
 
 struct Page {
     bool dirty_bit = 0;
+    bool pinned_bit = 0;
     bool file_backed = 0; // file_backed pages will get evicted to disk, whereas non-file_backed will not?, or just evicted to a non-meaningful place to disk?
     uint64_t disk_block_number;
     uint32_t lru_value = 0;
@@ -22,10 +25,9 @@ struct Page {
     char page_contents[PAGE_SIZE];
 };
 
-extern uint64_t lru_address;
-extern uint64_t next_available_address;
-extern std::unordered_map<uint64_t, Page> page_table;
-extern std::unordered_map<uint64_t, uint32_t> address_to_disk_block;
+extern std::unordered_map<uint64_t, uint64_t> disk_block_to_address;
+
+void initialize_config_page(std::string config_path);
 
 uint64_t get_new_address();
 void flush_buffer(uint64_t address);
@@ -39,14 +41,5 @@ void modify_byte_in_page(Page *page_ptr, uint32_t byte_offset, char value);
 
 void print_out_state_bits();
 
-std::vector<char> convert_page_to_char(char page_contents[]);
-std::vector<int> convert_page_to_int(char page_contents[]);
-std::vector<double> convert_page_to_double(char page_contents[]);
-std::vector<bool> convert_page_to_bool(char page_contents[]);
-std::vector<std::string> convert_page_to_string(char page_contents[]);
-
-void convert_char_to_page(const std::vector<char> &vectorized_page_contents, Page* page_ptr);
-void convert_int_to_page(const std::vector<int> &vectorized_page_contents, Page* page_ptr);
-void convert_double_to_page(const std::vector<double> &vectorized_page_contents, Page* page_ptr);
-void convert_bool_to_page(const std::vector<bool> &vectorized_page_contents, Page* page_ptr);
-void convert_string_to_page(const std::vector<std::string> &vectorized_page_contents, Page* page_ptr);
+std::vector<cmp_object> vectorize_page(char page_contents[], std::string type);
+void convert_vector_to_raw(const std::vector<cmp_object> &vectorized_page_contents, Page* page_ptr);

@@ -8,8 +8,9 @@
 #include "interpreter.h"
 #include "globals.h"
 #include "globals_disk.h"
+#include "ram.h"
 
-// compile command g++ -g -std=c++20 run.cpp interpreter.cpp globals.cpp impls.cpp fill_args.cpp comp.cpp disk.cpp globals_disk.cpp -o run
+// compile command g++ -g -std=c++20 run.cpp interpreter.cpp globals.cpp impls.cpp fill_args.cpp comp.cpp disk.cpp ram.cpp globals_disk.cpp -o run
 // usage cmd ./run [INSERT QMT FILENAME]
 
 int main(int argc, char* argv[]){

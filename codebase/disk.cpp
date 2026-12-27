@@ -4,6 +4,7 @@
 #include <queue>
 
 #include "disk.h"
+#include "ram.h"
 #include "globals_disk.h"
 
 void create_qmt_disk(std::string tbl_name, std::string owner){
@@ -447,60 +448,21 @@ void read_qmt_disk(int blocknum, std::string val_type, std::string owner, std::v
     Need to handle error checking at some point
     Then just read in the value for that block
     Going to read everything in as strings I guess for now, and then we can let the code above decide how to parse it afterwards
+    
+    Changed to modify it, have functions that read from disk into a page now, so get the page's data if it is currently in "memory",
+    otherwise either pull it from the disk and place it back into memory, or create a brand new page and have it read from that block number
+    in case that page is brand new and never been mapped before
     */
 
-    int byte_offset = BLOCK_SIZE * blocknum;
-
-    std::ifstream disk(VM_DISK, std::ios::binary);
-    disk.seekg(byte_offset);
-
-    char block[BLOCK_SIZE];
-    disk.read(block, BLOCK_SIZE);
-
-    uint16_t bytes_used =
-        (static_cast<uint8_t>(block[0]) << 8)  |
-        static_cast<uint8_t>(block[1]);
-    
-
-    std::string attr;
-    cmp_object attr_obj;
-    for(int i = 2; i < bytes_used; ++i){
-        if(block[i] != '\0'){
-            attr += block[i];
-        }
-        else{
-            if(val_type == "string"){
-                attr_obj.param_string = attr;
-                attr_obj.type = STRING;
-            }
-            else if(val_type == "char"){
-                attr_obj.param_char = attr[0];
-                attr_obj.type = CHAR;
-            }
-            else if(val_type == "int"){
-                attr_obj.param_int = std::stoi(attr);
-                attr_obj.type = INT;
-            }
-            else if(val_type == "double"){
-                attr_obj.param_int = std::stod(attr);
-                attr_obj.type = DOUBLE;
-            }
-            else if(val_type == "bool"){
-                if(attr == "true"){
-                    attr_obj.param_bool = true;
-                }
-                else{
-                    attr_obj.param_bool = false;
-                }
-                attr_obj.type = BOOL;
-            }
-            else{
-                exit_with_error(UNKNOWN_TYPE, "");
-            }
-            return_object.push_back(attr_obj);
-            attr.clear();
-        }
+    uint64_t page_address = 0;
+    if(disk_block_to_address.find(blocknum) == disk_block_to_address.end()){
+        page_address = map_new_page(blocknum);
     }
+    else {
+        page_address = disk_block_to_address[blocknum];
+    }
+    Page* mapped_page = get_page(page_address);
+    return_object = vectorize_page(mapped_page->page_contents, val_type);
 
 }
 

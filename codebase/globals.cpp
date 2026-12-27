@@ -23,6 +23,7 @@ namespace fs = std::filesystem;
 #include "globals.h"
 #include "globals_disk.h"
 #include "disk.h"
+#include "ram.h"
 
 // Declare global variables
 std::unordered_map<std::string, std::function<void(const std::vector<std::string>&, cmd_args&)>> fill_in_cmd;
@@ -143,7 +144,7 @@ void exit_with_error(int error_code, std::string message){
         exit(3);
     }
     else if(error_code == FS_DATABASE){
-        std::cout << "Unable to create database directory!\n";
+        std::cout << "Error while creating database, error is: " << message << std::endl;
         exit(4);
     }
     else if(error_code == UNKNOWN_CMD){
@@ -213,6 +214,9 @@ void exit_with_error(int error_code, std::string message){
     else if(error_code == VIRTUAL_ADDR_UNKNOWN){
         std::cout << "Virtual address of " << message << " has not been mapped yet\n";
         exit(19);
+    } else if(error_code == UNKNOWN_VALUE){
+        std::cout << "Value returned does not match of any possible type and is " << message << std::endl;
+        exit(20);
     }
 }
 

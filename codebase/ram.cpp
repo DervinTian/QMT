@@ -7,10 +7,13 @@
 #include "disk.h"
 #include "ram.h"
 
-uint64_t lru_address = 0;
-uint64_t next_available_address = 0;
-std::unordered_map<uint64_t, Page> page_table;
-std::unordered_map<uint64_t, uint32_t> address_to_disk_block;
+static uint64_t lru_address = 0;
+static uint64_t next_available_address = 0;
+static std::unordered_map<uint64_t, Page> page_table;
+static std::unordered_map<uint64_t, uint64_t> address_to_disk_block;
+
+// Used for the disk to be able to see which address it should pull into
+std::unordered_map<uint64_t, uint64_t> disk_block_to_address;
 
 void print_out_state_bits(){
     for(auto &pair : page_table){
@@ -75,10 +78,15 @@ uint64_t map_new_page(uint64_t disk_block) {
     Page* new_page_ptr = &page_table[new_page_address];
     new_page_ptr->disk_block_number = disk_block;
     address_to_disk_block[new_page_address] = disk_block;
+    disk_block_to_address[disk_block] = new_page_address;
     if(disk_block != 0){
         new_page_ptr->file_backed = 1;
+        read_disk_block_into_page(new_page_ptr->disk_block_number, new_page_ptr->virtual_addy);
+    } else {
+        for(int i = 0; i < PAGE_SIZE; ++i){
+            new_page_ptr->page_contents[i] = 0;
+        }
     }
-    read_disk_block_into_page(new_page_ptr->disk_block_number, new_page_ptr->virtual_addy);
     std::cout << "This page has a virtual_addy of " << new_page_ptr->virtual_addy << " and a disk block number of " << new_page_ptr->disk_block_number << std::endl;
     return new_page_address;
 }
@@ -187,27 +195,8 @@ void modify_byte_in_page(Page *page_ptr, uint32_t byte_offset, char value){
     update_lru_bits(page_ptr->virtual_addy);
 }
 
-std::vector<char> convert_page_to_char(char page_contents[]){
-
-    std::vector<char> char_vector;
-
-    // First 2 bytes represent the size of the number of bytes of actual content, so can concate using bitwise OR |
-    size_t size = (static_cast<unsigned char>(page_contents[0]) << 8)
-          | static_cast<unsigned char>(page_contents[1]);
-    
-    for(int i = 0; i < size; ++i){
-        char value = page_contents[i + 2];
-        if(value == 0){
-            continue;
-        }
-        char_vector.push_back(value);
-    }
-
-    return char_vector;
-}
-
-std::vector<std::string> convert_page_to_string(char page_contents[]){
-    std::vector<std::string> str_vector;
+std::vector<cmp_object> vectorize_page(char page_contents[], std::string type){
+    std::vector<cmp_object> result_vector;
 
     // First 2 bytes represent the size of the number of bytes of actual content, so can concate using bitwise OR |
     size_t size = (static_cast<unsigned char>(page_contents[0]) << 8)
@@ -219,7 +208,7 @@ std::vector<std::string> convert_page_to_string(char page_contents[]){
 
     if(size < 2) {
         // This means that the block is uninitialized, so just reutrn a blank vector
-        return str_vector;
+        return result_vector;
     }
     
     std::string temp_string;
@@ -227,7 +216,31 @@ std::vector<std::string> convert_page_to_string(char page_contents[]){
         char value = page_contents[i + 2];
         if(value == 0){
             if(temp_string.size() > 0){
-                str_vector.push_back(temp_string);
+                cmp_object temp_object;
+                if(type == "char"){
+                    temp_object.param_char = temp_string[0];
+                    temp_object.type = CHAR;
+                }
+                else if(type == "string"){
+                    temp_object.param_string = temp_string;
+                    temp_object.type = STRING;
+                }
+                else if(type == "int"){
+                    temp_object.param_int = std::stoi(temp_string);
+                    temp_object.type = INT;
+                }
+                else if(type == "double"){
+                    temp_object.param_double = std::stod(temp_string);
+                    temp_object.type = DOUBLE;
+                }
+                else if(type == "bool"){
+                    temp_object.param_bool = (temp_string == "true") ? true : false;
+                    temp_object.type = BOOL;
+                }
+                else{
+                    exit_with_error(UNKNOWN_TYPE, type);
+                }
+                result_vector.push_back(temp_object);
             }
             temp_string.clear();
             continue;
@@ -235,17 +248,33 @@ std::vector<std::string> convert_page_to_string(char page_contents[]){
         temp_string.push_back(value);
     }
 
-    return str_vector;
+    return result_vector;
 }
 
-// This function is called after a write, to reflect the write into the page
-void convert_string_to_page(const std::vector<std::string> &vectorized_page_contents, Page* page_ptr){
+void convert_vector_to_raw(const std::vector<cmp_object> &vectorized_page_contents, Page* page_ptr){
     size_t num_bytes_used = 2;
     int running_page_idx = 2;
     for(int i = 0; i < vectorized_page_contents.size(); ++i){
-        num_bytes_used += vectorized_page_contents[i].size() + 1;
-        for(int j = 0; j < vectorized_page_contents[i].size(); ++j){
-            page_ptr->page_contents[running_page_idx] = vectorized_page_contents[i][j];
+        std::string write_string = "";
+        cmp_object_type page_type = vectorized_page_contents[i].type;
+        if(page_type == CHAR){
+            write_string = std::to_string(vectorized_page_contents[i].param_char);
+        }
+        else if(page_type == STRING){
+            write_string = vectorized_page_contents[i].param_string;
+        }
+        else if(page_type == INT){
+            write_string = std::to_string(vectorized_page_contents[i].param_int);
+        }
+        else if(page_type == DOUBLE){
+            write_string = std::to_string(vectorized_page_contents[i].param_double);
+        }
+        else if(page_type == BOOL){
+            write_string = (vectorized_page_contents[i].param_bool) ? "true" : "false";
+        }
+        num_bytes_used += write_string.size() + 1;
+        for(int j = 0; j < write_string.size(); ++j){
+            page_ptr->page_contents[running_page_idx] = write_string[j];
             running_page_idx++;
         }
         page_ptr->page_contents[running_page_idx] = '\0';
@@ -261,36 +290,4 @@ void convert_string_to_page(const std::vector<std::string> &vectorized_page_cont
     page_ptr->dirty_bit = 1;
 
     update_lru_bits(page_ptr->virtual_addy);
-}
-
-std::vector<int> convert_page_to_int(char page_contents[]){
-    std::vector<int> int_vector;
-
-    // First 2 bytes represent the size of the number of bytes of actual content, so can concate using bitwise OR |
-    size_t size = (static_cast<unsigned char>(page_contents[0]) << 8)
-          | static_cast<unsigned char>(page_contents[1]);
-        
-    if(size > PAGE_SIZE){
-        exit_with_error(DISK_UNBOUND, std::to_string(size));
-    }
-
-    if(size < 2) {
-        // This means that the block is uninitialized, so just reutrn a blank vector
-        return int_vector;
-    }
-    
-    std::string temp_string;
-    for(int i = 0; i < size - 2; ++i){
-        char value = page_contents[i + 2];
-        if(value == 0){
-            if(temp_string.size() > 0){
-                int_vector.push_back(std::stoi(temp_string));
-            }
-            temp_string.clear();
-            continue;
-        }
-        temp_string.push_back(value);
-    }
-
-    return int_vector;
 }
