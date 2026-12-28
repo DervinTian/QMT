@@ -6,11 +6,39 @@
 #include "globals_disk.h"
 #include "disk.h"
 
+uint64_t DISK_SIZE = 1048576; // Just set it to 1MB for now
+uint32_t NUM_DISK_BLOCKS = DISK_SIZE / BLOCK_SIZE;
+
 std::unordered_set<int> free_disk_blocks;
 std::unordered_set<int> used_disk_blocks;
 std::unordered_map<std::string, int> table_inode_to_disk_block;
 
+// std::vector<std::string> VM_DISK = {"vm_disk.bin"};
 const std::string VM_DISK = "vm_disk.bin";
+
+void initialize_disk(){
+    const size_t size = DISK_SIZE; // 1 MB
+
+    // for(int i = 0; i < VM_DISK.size(); ++i){
+    if(fs::exists(VM_DISK)){
+        std::cout << "Virtual disk shard already exists!\n";
+        exit(100);
+    }
+
+    std::ofstream file(VM_DISK, std::ios::binary);
+    std::vector<char> buffer(size, 0);
+
+    file.write(buffer.data(), buffer.size());
+    file.seekp(0);
+
+    char starting_type = 'i';
+    file.write(reinterpret_cast<const char*>(&starting_type), sizeof(starting_type));
+    // }
+}
+
+void set_disk_size(uint64_t disk_size){
+    DISK_SIZE = disk_size;
+}
 
 uint32_t to_big_endian(uint32_t x) {
     return htonl(x);
@@ -72,10 +100,10 @@ void read_block_to_inode(inode &curr_inode, int blocknum){
     }
     attr.clear();
 
-    for(int i = running_idx; i < MAX_COLUMN_NAME_SIZE + 1 + running_idx; ++i){
+    for(int i = running_idx; i < MAX_COLUMN_TYPE_SIZE + 1 + running_idx; ++i){
         attr += block[i];
     }
-    running_idx = MAX_COLUMN_NAME_SIZE + 1 + running_idx;
+    running_idx = MAX_COLUMN_TYPE_SIZE + 1 + running_idx;
     for(int i = 0; i < attr.size(); ++i){
         curr_inode.col_type[i] = attr[i];
     }
@@ -115,10 +143,10 @@ void read_block_to_col_entries(std::vector<column_entries>& column_entires, int 
         }
 
         running_idx += MAX_TABLENAME_SIZE + 1;
-        for(int k = 0; k < MAX_COLUMN_NAME_SIZE + 1; ++k){
+        for(int k = 0; k < MAX_COLUMN_TYPE_SIZE + 1; ++k){
             col_entry.col_type[k] = block[running_idx + k];
         }
-        running_idx += MAX_COLUMN_NAME_SIZE + 1;
+        running_idx += MAX_COLUMN_TYPE_SIZE + 1;
 
         uint32_t inode_blocknum =
                 (static_cast<uint8_t>(block[running_idx + 0]) << 24) |

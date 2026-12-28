@@ -51,7 +51,8 @@ enum error_codes{
     DIFF_SCHEMAS,
     DISK_UNBOUND,
     VIRTUAL_ADDR_UNKNOWN,
-    UNKNOWN_VALUE
+    UNKNOWN_VALUE,
+    NULL_CONFIG
 };
 
 enum math_modes{
@@ -254,6 +255,13 @@ struct intermediate_results_buffer{
     std::vector<std::vector<std::string>> buffer_table_schema;
 };
 
+// Data structure to hold the different config details so that they can be modified for their respective modules
+struct config_details{
+    uint64_t disk_size;
+    uint32_t num_pages;
+    std::string session_user;
+};
+
 // Global variables to be used
 extern std::unordered_map<std::string, std::function<void(const std::vector<std::string>&, cmd_args&)>> fill_in_cmd;
 extern std::unordered_map<std::string, std::function<void(const std::vector<std::string>&, select_additional_args&)>> fill_in_additional_cmds;
@@ -272,6 +280,7 @@ extern std::string str_default_value;
 extern char char_default_value;
 extern bool bool_default_value;
 extern std::string SESSION_USER;
+extern uint64_t config_page_address;
 
 
 // Additional keywords that can be used in multiple other operations, WHERE, VALUES, ...
@@ -290,6 +299,8 @@ bool check_bool(const std::string &value);
 bool check_char(const std::string &value);
 
 void exit_with_error(int error_code, std::string message);
+void set_user(std::string username);
+void set_config_page_address(uint64_t address);
 std::string convert_to_lower_case(std::string &str, bool copy = false);
 bool valid_table(std::string table);
 bool valid_pathname(std::string pathname);

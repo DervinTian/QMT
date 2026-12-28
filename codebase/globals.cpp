@@ -37,6 +37,7 @@ std::vector<std::string> in_memory_script;
 std::unordered_map<std::string, std::string> alias_to_attr_mapping;
 intermediate_results_buffer intermediate_results;
 std::string SESSION_USER = "user";
+uint64_t config_page_address = 0;
 
 int int_default_value = 0;
 double double_default_value = 0.0;
@@ -46,6 +47,13 @@ bool bool_default_value = false;
 
 int executing_line_num = 0;
 
+void set_user(std::string username){
+    SESSION_USER = username;
+}
+
+void set_config_page_address(uint64_t address){
+    config_page_address = address;
+}
 
 /*
 Custom function in order to check whether or not the value read in is of the STRING type, formatted with, ex: "String".
@@ -214,9 +222,14 @@ void exit_with_error(int error_code, std::string message){
     else if(error_code == VIRTUAL_ADDR_UNKNOWN){
         std::cout << "Virtual address of " << message << " has not been mapped yet\n";
         exit(19);
-    } else if(error_code == UNKNOWN_VALUE){
+    } 
+    else if(error_code == UNKNOWN_VALUE){
         std::cout << "Value returned does not match of any possible type and is " << message << std::endl;
         exit(20);
+    }
+    else if(error_code == NULL_CONFIG){
+        std::cout << "The config path specified at " << message << " does not exist\n" << std::endl;
+        exit(21);
     }
 }
 

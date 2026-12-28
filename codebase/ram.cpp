@@ -7,13 +7,22 @@
 #include "disk.h"
 #include "ram.h"
 
+namespace fs = std::filesystem;
+
+uint32_t NUM_PAGES = 64;
+
 static uint64_t lru_address = 0;
+static int num_pinned_pages = 0;
 static uint64_t next_available_address = 0;
 static std::unordered_map<uint64_t, Page> page_table;
 static std::unordered_map<uint64_t, uint64_t> address_to_disk_block;
 
 // Used for the disk to be able to see which address it should pull into
 std::unordered_map<uint64_t, uint64_t> disk_block_to_address;
+
+void set_num_pages(uint32_t num_pages){
+    NUM_PAGES = num_pages;
+}
 
 void print_out_state_bits(){
     for(auto &pair : page_table){
@@ -52,7 +61,7 @@ void evict_lru_address(){
     // Now that we have removed the least recently used page, need to shift all lru bits currently in the page table down by 1
     for(auto &pair : page_table){
         pair.second.lru_value--;
-        if(pair.second.lru_value == 0){
+        if(pair.second.lru_value == 0 && !pair.second.pinned_bit){
             lru_address = pair.first;
         }
     }
@@ -64,9 +73,9 @@ uint64_t get_new_page(){
     uint64_t new_virtual_addy = get_new_address();
     new_page.virtual_addy = new_virtual_addy;
     if(page_table.size() < NUM_PAGES){
-        new_page.lru_value = page_table.size();
+        new_page.lru_value = page_table.size() - num_pinned_pages;
     } else {
-        new_page.lru_value = NUM_PAGES - 1;
+        new_page.lru_value = NUM_PAGES - num_pinned_pages - 1;
         evict_lru_address();
     }
     page_table[new_virtual_addy] = new_page;
@@ -92,6 +101,11 @@ uint64_t map_new_page(uint64_t disk_block) {
 }
 
 void update_lru_bits(uint64_t used_address) {
+
+    if(page_table[used_address].pinned_bit){
+        return; // No need to update lru if we just accessed a pinned page
+    }
+
     uint32_t threshold_lru_val = page_table[used_address].lru_value;
     for(auto &pair : page_table) {
         if(pair.first == used_address){
@@ -101,11 +115,11 @@ void update_lru_bits(uint64_t used_address) {
             continue;
         }
         pair.second.lru_value--;
-        if(pair.second.lru_value == 0){
+        if(pair.second.lru_value == 0 && !pair.second.pinned_bit){
             lru_address = pair.first;
         }
     }
-    page_table[used_address].lru_value = page_table.size() - 1;
+    page_table[used_address].lru_value = page_table.size() - num_pinned_pages - 1;
     return;
 }
 
@@ -180,7 +194,7 @@ Page* get_page(uint64_t page_address){
         new_page.file_backed = 1;
         new_page.dirty_bit = 0;
 
-        new_page.lru_value = NUM_PAGES - 1;
+        new_page.lru_value = NUM_PAGES - num_pinned_pages - 1;
         evict_lru_address();
 
         page_table[page_address] = new_page;
@@ -193,6 +207,48 @@ void modify_byte_in_page(Page *page_ptr, uint32_t byte_offset, char value){
     page_ptr->page_contents[byte_offset] = value;
     page_ptr->dirty_bit = 1;
     update_lru_bits(page_ptr->virtual_addy);
+}
+
+void pin_page(uint64_t address){
+    num_pinned_pages++;
+    update_lru_bits(address); // allows us to pin a page after we initialize it, and keeps the lru bits in order
+    page_table[address].pinned_bit = 1;
+    std::cout << "Pinned page " << address << std::endl;
+}
+
+uint64_t initialize_config_page(std::string config_path, config_details &session_config){
+    uint64_t config_address = map_new_page(0);
+    Page* page = get_page(config_address);
+
+    if(!fs::exists(config_path)){
+        exit_with_error(NULL_CONFIG, config_path);
+    }
+
+    std::ifstream config_file(config_path);
+    std::string str_value;
+    int line_num = 1;
+    int int_value = 0;
+    int running_idx = 0;
+    while(std::getline(config_file, str_value)){
+        if(line_num < 5){
+            int_value = std::stoi(str_value);
+            if(line_num == 1){
+                session_config.disk_size = int_value;
+            }
+            else if(line_num == 2){
+                session_config.num_pages = int_value;
+            }
+        }
+
+        for(int i = 0; i < str_value.size(); ++i){
+            page->page_contents[running_idx] = str_value[i];
+            running_idx++;
+        }
+        page->page_contents[running_idx] = '\0';
+        running_idx++;
+        line_num++;
+    }
+    return config_address;
 }
 
 std::vector<cmp_object> vectorize_page(char page_contents[], std::string type){
