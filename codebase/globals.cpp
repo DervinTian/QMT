@@ -12,6 +12,7 @@
 #include <unordered_set>
 #include <bitset>
 #include <cassert>
+#include <unistd.h>
 
 // Comment these out when coding, un comment to test run
 #include <fstream>
@@ -46,6 +47,12 @@ char char_default_value = '0';
 bool bool_default_value = false;
 
 int executing_line_num = 0;
+
+int execv_qmt(const char* path, char *const *args){
+    execv(path, args);
+    perror(args[0]);
+    exit(1);
+}
 
 void set_user(std::string username){
     SESSION_USER = username;

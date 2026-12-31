@@ -298,6 +298,8 @@ bool check_double(const std::string &value);
 bool check_bool(const std::string &value);
 bool check_char(const std::string &value);
 
+int execv_qmt(const char* path, char *const *args);
+
 void exit_with_error(int error_code, std::string message);
 void set_user(std::string username);
 void set_config_page_address(uint64_t address);

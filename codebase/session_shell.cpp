@@ -1,5 +1,6 @@
 #include <iostream>
 #include <unistd.h>
+#include <thread>
 
 #include "ram.h"
 #include "globals.h"
@@ -24,36 +25,54 @@ int main(int argc, char* argv[]){
     set_config_page_address(config_address);
 
     std::string command_string;
-
-    std::cout << session_username << ": ";
-    std::cin >> command_string;
-
     // If we fork now, the parent and child will have the pinned page
-    if(!fork()){
-        // parent process
-        std::cout << "Parent process\n";
-        print_out_state_bits();
+    while(true){
+        std::cout << "[" << session_username << "] $ ";
+        std::getline(std::cin, command_string);
 
-        char* args[] = {
-            (char*)"/bin/ls",
-            nullptr
-        };
+        if(command_string == "exit"){
+            break;
+        }
+        pid_t child_process = fork();
+        if(child_process != 0){
+            // parent process
+            int status = 0;
+            waitpid(child_process, &status, 0);
+        }
+        else{
+            // child process
 
-        execv("/bin/ls", args);
-    }
-    else{
-        // child process
-        std::cout << "Child process\n";
+            // char* args[] = {
+            //     (char*)"./run",
+            //     (char*)"testcases/test_select_where.qmt",
+            //     nullptr
+            // };
 
-        uint64_t new_page = map_new_page(0);
-        Page* page = get_page(new_page);
-        std::vector<cmp_object> new_page_contents_vectorized = vectorize_page(page->page_contents, "string");
+            // std::cout << "Running execv\n";
+            // execv("./run", args);
 
-        cmp_object new_object;
-        new_object.type = STRING;
-        new_object.param_string = "extra_word";
-        new_page_contents_vectorized.push_back(new_object);
+            std::string token;
+            std::stringstream ss(command_string);
+            std::vector<std::string> command_args_vector;
+            while(ss >> token){
+                command_args_vector.push_back(token);
+            }
 
-        print_out_state_bits();
+            std::vector<char*> args;
+            std::cout << command_args_vector.size() << std::endl;
+            for(int i = 0; i < command_args_vector.size(); ++i){
+                // char buffer[command_args_vector[i].size() + 1];
+                // for(int j = 0; j < command_args_vector[i].size(); ++j){
+                //     buffer[j] = command_args_vector[i][j];
+                // }
+                // buffer[command_args_vector[i].size()] = '\0';
+                // std::cout << "The buffer is " << buffer <<  std::endl;
+                // args.push_back((char*)buffer);
+                std::cout << "the argument is " << command_args_vector[i] << std::endl;
+                args.push_back(const_cast<char*>(command_args_vector[i].c_str()));
+            }
+
+            execv_qmt(args[0], args.data());
+        }
     }
 }
