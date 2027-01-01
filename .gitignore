@@ -8,7 +8,7 @@ codebase/.DS_Store
 codebase/query_result
 codebase/*.dSYM/
 test.cpp
-test
+*test*
 codebase/vm_disk.bin
 codebase/test*
 codebase/output*

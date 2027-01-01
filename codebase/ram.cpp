@@ -238,6 +238,15 @@ uint64_t initialize_config_page(std::string config_path, config_details &session
             else if(line_num == 2){
                 session_config.num_pages = int_value;
             }
+            else if(line_num == 3){
+                session_config.swap_blocks = int_value;
+            }
+            else if(line_num == 4){
+                session_config.num_shards = int_value;
+            }
+            else if(line_num == 5){
+                session_config.disk_prefix = str_value;
+            }
         }
 
         for(int i = 0; i < str_value.size(); ++i){

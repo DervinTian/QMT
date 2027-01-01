@@ -13,6 +13,8 @@
 namespace fs = std::filesystem;
 
 extern uint64_t DISK_SIZE; // Just set it to 1MB for now
+extern uint32_t SWAP_BLOCKS;
+extern uint32_t NUM_SHARDS;
 const uint32_t BLOCK_SIZE = 512;
 const uint32_t MAX_OWNER_SIZE = 10;
 const uint32_t MAX_TABLENAME_SIZE = 52;
@@ -61,8 +63,8 @@ extern std::unordered_map<std::string, int> table_inode_to_disk_block;
 extern const std::string VM_DISK;
 
 void set_disk_size(uint64_t disk_size);
-
-void initialize_disk();
+void set_swap_blocks(uint32_t num_swap_blocks);
+void set_num_shards(uint32_t num_shards);
 
 void print_out_disk();
 void read_block_to_inode(inode &curr_inode, int blocknum);

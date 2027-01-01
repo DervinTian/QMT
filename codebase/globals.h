@@ -259,6 +259,9 @@ struct intermediate_results_buffer{
 struct config_details{
     uint64_t disk_size;
     uint32_t num_pages;
+    uint32_t swap_blocks;
+    uint32_t num_shards;
+    std::string disk_prefix;
     std::string session_user;
 };
 
@@ -303,6 +306,7 @@ int execv_qmt(const char* path, char *const *args);
 void exit_with_error(int error_code, std::string message);
 void set_user(std::string username);
 void set_config_page_address(uint64_t address);
+void apply_config(const config_details &session_config);
 std::string convert_to_lower_case(std::string &str, bool copy = false);
 bool valid_table(std::string table);
 bool valid_pathname(std::string pathname);

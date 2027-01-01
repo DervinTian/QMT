@@ -7,6 +7,8 @@
 #include "disk.h"
 
 uint64_t DISK_SIZE = 1048576; // Just set it to 1MB for now
+uint32_t SWAP_BLOCKS = 255;
+uint32_t NUM_SHARDS = 1;
 uint32_t NUM_DISK_BLOCKS = DISK_SIZE / BLOCK_SIZE;
 
 std::unordered_set<int> free_disk_blocks;
@@ -16,28 +18,16 @@ std::unordered_map<std::string, int> table_inode_to_disk_block;
 // std::vector<std::string> VM_DISK = {"vm_disk.bin"};
 const std::string VM_DISK = "vm_disk.bin";
 
-void initialize_disk(){
-    const size_t size = DISK_SIZE; // 1 MB
-
-    // for(int i = 0; i < VM_DISK.size(); ++i){
-    if(fs::exists(VM_DISK)){
-        std::cout << "Virtual disk shard already exists!\n";
-        exit(100);
-    }
-
-    std::ofstream file(VM_DISK, std::ios::binary);
-    std::vector<char> buffer(size, 0);
-
-    file.write(buffer.data(), buffer.size());
-    file.seekp(0);
-
-    char starting_type = 'i';
-    file.write(reinterpret_cast<const char*>(&starting_type), sizeof(starting_type));
-    // }
-}
-
 void set_disk_size(uint64_t disk_size){
     DISK_SIZE = disk_size;
+}
+
+void set_swap_blocks(uint32_t num_swap_blocks){
+    SWAP_BLOCKS = num_swap_blocks;
+}
+
+void set_num_shards(uint32_t num_shards){
+    NUM_SHARDS = num_shards;
 }
 
 uint32_t to_big_endian(uint32_t x) {

@@ -49,8 +49,12 @@ bool bool_default_value = false;
 int executing_line_num = 0;
 
 int execv_qmt(const char* path, char *const *args){
-    execv(path, args);
-    perror(args[0]);
+    if(std::string(path) == "ls"){
+        print_out_disk();
+    } else{
+        execv(path, args);
+        perror(args[0]);
+    }
     exit(1);
 }
 
@@ -60,6 +64,13 @@ void set_user(std::string username){
 
 void set_config_page_address(uint64_t address){
     config_page_address = address;
+}
+
+void apply_config(const config_details &session_config){
+    set_disk_size(session_config.disk_size);
+    set_num_pages(session_config.num_pages);
+    set_swap_blocks(session_config.swap_blocks);
+    set_user(session_config.session_user);
 }
 
 /*

@@ -22,6 +22,24 @@ enum input_mode{
     SHARDS_NUM // work on later
 };
 
+void initialize_disk(int disk_size, std::string disk_shard_name){
+    const size_t size = disk_size; // 1 MB
+
+    if(fs::exists(disk_shard_name)){
+        std::cout << "Virtual disk shard already exists!\n";
+        exit(100);
+    }
+
+    std::ofstream file(disk_shard_name, std::ios::binary);
+    std::vector<char> buffer(size, 0);
+
+    file.write(buffer.data(), buffer.size());
+    file.seekp(0);
+
+    char starting_type = 'i';
+    file.write(reinterpret_cast<const char*>(&starting_type), sizeof(starting_type));
+}
+
 int get_user_integer(int default_value, input_mode mode){
     int return_value = default_value;
     std::string return_value_str = "";
@@ -30,6 +48,9 @@ int get_user_integer(int default_value, input_mode mode){
     }
     else if(mode == PAGES_NUM){
         std::cout << "Enter the number of pages to be stored in memory, each page is 512 B (default is 64): ";
+    }
+    else if(mode == SWAP_PAGES){
+        std::cout << "Enter the number of swap blocks (non-persistent storage) to be stored on disk, each page is 512 B (default is 255): ";
     }
     else {
         std::cout << "Enter a random number: ";
@@ -77,7 +98,7 @@ int main(){
 
     int disk_size = get_user_integer(1048576, SIZE_DISK);
     int num_pages = get_user_integer(64, PAGES_NUM);
-    int num_swap_pages = 0;
+    int num_swap_pages = get_user_integer(255, SWAP_PAGES);
     int num_shards = 1;
     
 
@@ -99,5 +120,10 @@ int main(){
         file << num_swap_pages << std::endl;
         file << num_shards << std::endl;
         file << config_name << std::endl;
+    }
+
+    for(int i = 0; i < num_shards; ++i){
+        std::string shard_name = config_name + "." + std::to_string(i);
+        initialize_disk(disk_size, shard_name);
     }
 }

@@ -23,21 +23,27 @@ int main(int argc, char* argv[]){
 
     uint64_t config_address = initialize_config_page(config_path, session_config);
     set_config_page_address(config_address);
+    apply_config(session_config);
 
     std::string command_string;
     // If we fork now, the parent and child will have the pinned page
     while(true){
         std::cout << "[" << session_username << "] $ ";
-        std::getline(std::cin, command_string);
+        std::getline(std::cin, command_string); // important to use getline instead of << since getline gets everything at once
 
         if(command_string == "exit"){
             break;
         }
-        pid_t child_process = fork();
-        if(child_process != 0){
+
+        if(command_string.size() == 0){
+            continue;
+        }
+
+        pid_t child_process = fork(); // create a child process
+        if(child_process != 0){ // returns the child PID if it was the parent process, and 0 if it was the child
             // parent process
             int status = 0;
-            waitpid(child_process, &status, 0);
+            waitpid(child_process, &status, 0); // C function to wait for the process to finish, in this case the child process
         }
         else{
             // child process
@@ -50,6 +56,12 @@ int main(int argc, char* argv[]){
 
             // std::cout << "Running execv\n";
             // execv("./run", args);
+
+            std::cout << DISK_SIZE << std::endl;
+            std::cout << NUM_PAGES << std::endl;
+            std::cout << SWAP_BLOCKS << std::endl;
+            std::cout << NUM_SHARDS << std::endl;
+            std::cout << SESSION_USER << std::endl;
 
             std::string token;
             std::stringstream ss(command_string);
@@ -68,11 +80,10 @@ int main(int argc, char* argv[]){
                 // buffer[command_args_vector[i].size()] = '\0';
                 // std::cout << "The buffer is " << buffer <<  std::endl;
                 // args.push_back((char*)buffer);
-                std::cout << "the argument is " << command_args_vector[i] << std::endl;
-                args.push_back(const_cast<char*>(command_args_vector[i].c_str()));
+                args.push_back(const_cast<char*>(command_args_vector[i].c_str())); // convert to char* since that is what the execv usually takes
             }
 
-            execv_qmt(args[0], args.data());
+            execv_qmt(args[0], args.data()); // create a custom execv that can take in some extra commands, .data() converts a vector into an array
         }
     }
 }
