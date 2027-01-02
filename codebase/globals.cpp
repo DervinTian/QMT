@@ -38,7 +38,6 @@ std::vector<std::string> in_memory_script;
 std::unordered_map<std::string, std::string> alias_to_attr_mapping;
 intermediate_results_buffer intermediate_results;
 std::string SESSION_USER = "user";
-uint64_t config_page_address = 0;
 
 int int_default_value = 0;
 double double_default_value = 0.0;
@@ -60,10 +59,6 @@ int execv_qmt(const char* path, char *const *args){
 
 void set_user(std::string username){
     SESSION_USER = username;
-}
-
-void set_config_page_address(uint64_t address){
-    config_page_address = address;
 }
 
 void apply_config(const config_details &session_config){
@@ -433,11 +428,11 @@ Return:
     - Index 0 is the column names
     - Index 1 is the column types
 */
-std::vector<std::vector<std::string>> read_schema(const std::string &tbl_name){
+std::vector<uint64_t> read_schema(const std::string &tbl_name, int &num_cols){
 
-    std::vector<std::vector<std::string>> tbl_schema;
-    std::vector<std::string> tbl_schema_types;
-    std::vector<std::string> tbl_schema_names;
+    std::vector<uint64_t> schema_pages_addresses;
+    uint64_t schema_page_address = map_new_page(0);
+    Page* schema_page = get_page(schema_page_address);
 
     inode root_inode;
     read_block_to_inode(root_inode, 0);
@@ -445,6 +440,8 @@ std::vector<std::vector<std::string>> read_schema(const std::string &tbl_name){
     int tbl_inode_blocknum = find_table_inode_block(root_inode, tbl_name);
     inode tbl_inode;
     read_block_to_inode(tbl_inode, tbl_inode_blocknum);
+
+    int running_idx = 0;
 
     for(int i = 0; i < tbl_inode.size; ++i){
         std::vector<column_entries> block_col_entries;
@@ -457,16 +454,101 @@ std::vector<std::vector<std::string>> read_schema(const std::string &tbl_name){
                 break;
             }
 
-            tbl_schema_names.push_back(block_col_entries[j].tbl_col_name);
-            tbl_schema_types.push_back(block_col_entries[j].col_type);
+            std::string col_name = block_col_entries[j].tbl_col_name;
+            std::string col_type = block_col_entries[j].col_type;
+            num_cols++;
+
+            int num_bytes_needed = col_name.size() + col_type.size() + 2;
+            int num_bytes_left = PAGE_SIZE - running_idx;
+
+            if(num_bytes_needed > num_bytes_left){
+                // Need to map a new page for the schema
+                schema_pages_addresses.push_back(schema_page_address);
+                schema_page_address = map_new_page(0);
+                schema_page = get_page(schema_page_address);
+                running_idx = 0;
+            }
+
+
+            for(int k = 0; k < col_name.size(); ++k){
+                schema_page->page_contents[running_idx] = col_name[k];
+                running_idx++;
+            }
+            schema_page->page_contents[running_idx] = '\0';
+            running_idx++;
+
+            for(int k = 0; k < col_type.size(); ++k){
+                schema_page->page_contents[running_idx] = col_type[k];
+                running_idx++;
+            }
+            schema_page->page_contents[running_idx] = '\0';
+            running_idx++;
         }
 
     }
 
-    tbl_schema.push_back(tbl_schema_names);
-    tbl_schema.push_back(tbl_schema_types);
+    if(schema_pages_addresses.size() == 0){
+        schema_pages_addresses.push_back(schema_page_address);
+    }
 
-    return tbl_schema;
+    return schema_pages_addresses;
+}
+
+std::vector<std::vector<std::string>> vectorize_schema_from_page(const std::vector<uint64_t> &addresses, int num_cols){
+    std::vector<std::vector<std::string>> schema;
+    std::vector<std::string> col_names;
+    std::vector<std::string> col_types;
+    bool done = false;
+    int num_cols_done = 0;
+    for(int i = 0; i < addresses.size(); ++i){
+        Page* schema_page = get_page(addresses[i]);
+        bool name_mode = true;
+        std::string col_name;
+        std::string col_type;
+        for(int j = 0; j < PAGE_SIZE; ++j){
+            if(num_cols_done == num_cols){
+                done = true;
+                break;
+            }
+            if(schema_page->page_contents[j] == 0){
+                if(name_mode){
+                    if(col_name.size() == 0){
+                        done = true;
+                        break;
+                    }
+                    col_names.push_back(col_name);
+                    name_mode = false;
+                    col_name.clear();
+                }
+                else{
+                    if(col_type.size() == 0){
+                        done = true;
+                        break;
+                    }
+                    col_types.push_back(col_type);
+                    name_mode = true;
+                    col_type.clear();
+                    num_cols_done++;
+                }
+            }
+            else{
+                if(name_mode){
+                    col_name.push_back(schema_page->page_contents[j]);
+                }
+                else{
+                    col_type.push_back(schema_page->page_contents[j]);
+                }
+            }
+        }
+        if(done){
+            break;
+        }
+    }   
+
+    schema.push_back(col_names);
+    schema.push_back(col_types);
+
+    return schema;
 }
 
 // Enum to represent the different ordering of operators according to PEMDAS convention
@@ -971,10 +1053,11 @@ std::vector<std::vector<std::string>> from_qmt(const std::string &tbl_name, cons
     std::vector<std::vector<std::string>> result;
 
     // Read in the schema
-    std::vector<std::vector<std::string>> schema = read_schema(tbl_name);
+    int num_cols = 0;
+    std::vector<uint64_t> schema_page_addresses = read_schema(tbl_name, num_cols);
+    std::vector<std::vector<std::string>> schema = vectorize_schema_from_page(schema_page_addresses, num_cols);
     std::vector<std::string>& column_names = schema[0];
     std::vector<std::string>& column_types = schema[1];
-    int num_cols = (int)column_names.size();
 
     // initialize variables to be used later
     int curr_attribute_counter = 0; // used into index into column_names and column_types
@@ -1310,7 +1393,9 @@ std::vector<std::vector<std::string>> inner_join_qmt(const select_args &select_c
     std::vector<std::vector<std::string>> right_tbl = from_qmt(constraint.join.right_tbl, where_additional_args[constraint.join.right_tbl], select_constraint);
     
     // In the future, if the select statement only wants like some from the right table, we can update that, for now assume the second set is SELECT (*), like select all columns
-    std::vector<std::vector<std::string>> right_tbl_schema = read_schema(constraint.join.right_tbl);
+    int num_cols = 0;
+    std::vector<uint64_t> right_tbl_schema_page_addresses = read_schema(constraint.join.right_tbl, num_cols);
+    std::vector<std::vector<std::string>> right_tbl_schema = vectorize_schema_from_page(right_tbl_schema_page_addresses, num_cols);
 
     std::unordered_set<std::string> right_tbl_column_names = select_constraint.table_columns.at(constraint.join.right_tbl);
     for(auto &x : right_tbl_column_names){
@@ -1416,7 +1501,9 @@ std::vector<std::vector<std::string>> left_join_qmt(const select_args &select_co
     std::vector<std::vector<std::string>> right_tbl = from_qmt(constraint.join.right_tbl, where_additional_args.at(constraint.join.right_tbl), select_constraint);
     
     // In the future, if the select statement only wants like some from the right table, we can update that, for now assume the second set is SELECT (*), like select all columns
-    std::vector<std::vector<std::string>> right_tbl_schema = read_schema(constraint.join.right_tbl);
+    int num_cols = 0;
+    std::vector<uint64_t> right_tbl_schema_page_addresses = read_schema(constraint.join.right_tbl, num_cols);
+    std::vector<std::vector<std::string>> right_tbl_schema = vectorize_schema_from_page(right_tbl_schema_page_addresses, num_cols);
 
     std::unordered_set<std::string> right_tbl_column_names = select_constraint.table_columns.at(constraint.join.right_tbl);
     for(auto &x : right_tbl_column_names){
@@ -1522,7 +1609,9 @@ std::vector<std::vector<std::string>> join_qmt(const select_args &select_constra
     executing_line_num++; // update the execution line number
 
     std::vector<std::vector<std::string>> left_tbl = from_qmt(join_constraints.join.left_tbl, where_args[join_constraints.join.left_tbl], select_constraint);
-    std::vector<std::vector<std::string>> left_tbl_schema = read_schema(join_constraints.join.left_tbl);
+    int num_cols = 0;
+    std::vector<uint64_t> left_tbl_schema_page_addresses = read_schema(join_constraints.join.left_tbl, num_cols);
+    std::vector<std::vector<std::string>> left_tbl_schema = vectorize_schema_from_page(left_tbl_schema_page_addresses, num_cols);
     std::vector<std::vector<std::string>> join_result;
 
     std::cout << join_constraints.join.left_tbl << " joined on " << join_constraints.join.right_tbl << std::endl;
@@ -1779,7 +1868,9 @@ void write_table_to_disk(const std::vector<std::vector<std::string>> &table, std
         exit_with_error(NULL_TABLE, tbl_name);
     }
 
-    std::vector<std::vector<std::string>> schema = read_schema(tbl_name);
+    int num_cols = 0;
+    std::vector<uint64_t> schema_page_addresses = read_schema(tbl_name, num_cols);
+    std::vector<std::vector<std::string>> schema = vectorize_schema_from_page(schema_page_addresses, num_cols);
     std::vector<std::string> &col_names = schema[0];
     std::vector<std::string> &col_types = schema[1];
 

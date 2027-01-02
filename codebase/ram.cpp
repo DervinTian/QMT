@@ -16,7 +16,14 @@ static int num_pinned_pages = 0;
 static uint64_t next_available_address = 0;
 static std::unordered_map<uint64_t, Page> page_table;
 static std::unordered_map<uint64_t, uint64_t> address_to_disk_block;
-std::unordered_set<uint64_t> swap_disk_blocks;
+// AI inline lambda function declaration, same as setting equal to {1, 2, 3 ..., 256}
+std::unordered_set<uint64_t> swap_disk_blocks = [] {
+    std::unordered_set<uint64_t> s;
+    for (uint64_t i = 1; i <= 255; i++) {
+        s.insert(i);
+    }
+    return s;
+}();
 
 // Used for the disk to be able to see which address it should pull into
 std::unordered_map<uint64_t, uint64_t> disk_block_to_address;
@@ -38,11 +45,9 @@ uint64_t get_new_address(){
 }
 
 void get_swap_blocks(){
-    std::unordered_set<uint64_t> swap_blocks;
     for(int i = 1; i < SWAP_BLOCKS; ++i){
-        swap_blocks.insert(i);
+        swap_disk_blocks.insert(i);
     }
-    swap_disk_blocks = swap_blocks;
 }
 
 void flush_buffer(uint64_t address) {
@@ -102,6 +107,7 @@ uint64_t map_new_page(uint64_t disk_block) {
         disk_block_to_address[disk_block] = new_page_address;
     } else {
         uint64_t swap_block_num = *swap_disk_blocks.begin();
+        std::cout << "The swap disk block to be used is " << swap_block_num << std::endl;
         new_page_ptr->disk_block_number = swap_block_num;
         new_page_ptr->file_backed = 0;
         address_to_disk_block[new_page_address] = swap_block_num;
@@ -230,9 +236,7 @@ void pin_page(uint64_t address){
     std::cout << "Pinned page " << address << std::endl;
 }
 
-uint64_t initialize_config_page(std::string config_path, config_details &session_config){
-    uint64_t config_address = map_new_page(0);
-    Page* page = get_page(config_address);
+void initialize_session_config(std::string config_path, config_details &session_config){
 
     if(!fs::exists(config_path)){
         exit_with_error(NULL_CONFIG, config_path);
@@ -263,15 +267,8 @@ uint64_t initialize_config_page(std::string config_path, config_details &session
             }
         }
 
-        for(int i = 0; i < str_value.size(); ++i){
-            page->page_contents[running_idx] = str_value[i];
-            running_idx++;
-        }
-        page->page_contents[running_idx] = '\0';
-        running_idx++;
         line_num++;
     }
-    return config_address;
 }
 
 std::vector<cmp_object> vectorize_page(char page_contents[], std::string type){

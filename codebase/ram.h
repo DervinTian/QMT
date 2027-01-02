@@ -40,7 +40,7 @@ Page* get_page(uint64_t page_address);
 
 void modify_byte_in_page(Page *page_ptr, uint32_t byte_offset, char value);
 void pin_page(uint64_t address);
-uint64_t initialize_config_page(std::string config_path, config_details &session_config);
+void initialize_session_config(std::string config_path, config_details &session_config);
 
 void print_out_state_bits();
 

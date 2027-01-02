@@ -283,7 +283,6 @@ extern std::string str_default_value;
 extern char char_default_value;
 extern bool bool_default_value;
 extern std::string SESSION_USER;
-extern uint64_t config_page_address;
 
 
 // Additional keywords that can be used in multiple other operations, WHERE, VALUES, ...
@@ -305,7 +304,6 @@ int execv_qmt(const char* path, char *const *args);
 
 void exit_with_error(int error_code, std::string message);
 void set_user(std::string username);
-void set_config_page_address(uint64_t address);
 void apply_config(const config_details &session_config);
 std::string convert_to_lower_case(std::string &str, bool copy = false);
 bool valid_table(std::string table);
@@ -313,7 +311,8 @@ bool valid_pathname(std::string pathname);
 void check_compatible_schemas(const std::vector<std::string> &source_tbl_schema_types, const std::vector<std::string> &dest_tbl_schema_types);
 std::string trim_string(std::string value);
 std::pair<std::string, std::string> split_table_column(std::string value);
-std::vector<std::vector<std::string>> read_schema(const std::string &tbl_name);
+std::vector<uint64_t> read_schema(const std::string &tbl_name, int &num_cols);
+std::vector<std::vector<std::string>> vectorize_schema_from_page(const std::vector<uint64_t> &addresses, int num_cols);
 std::vector<std::vector<std::string>> vectorize_schema(const std::string &schema_string);
 std::vector<std::vector<std::string>> vectorize_csv(const std::vector<std::string> &csv_format_table);
 void display_in_memory_table(const std::vector<std::vector<std::string>> &table, const std::vector<std::vector<std::string>> &schema);

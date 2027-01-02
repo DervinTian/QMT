@@ -181,6 +181,7 @@ void fill_where_args(const std::vector<std::string> &command, select_additional_
                     if(tmp[j] == '.'){
                         is_variable = true;
                         tbl_name = attr;
+                        args.where.tbl_name = tbl_name;
                         attr.clear();
                         continue;
                     }
@@ -300,7 +301,9 @@ void fill_insert_args(const std::vector<std::string> &command, cmd_args &args){
                             exit_with_error(INVALID_TABLENAME, args.insert.tbl_name);
                         }
 
-                        schema_types = read_schema(args.insert.tbl_name)[1];
+                        int num_cols = 0;
+                        std::vector<uint64_t> schema_page_addresses = read_schema(args.insert.tbl_name, num_cols);
+                        schema_types = vectorize_schema_from_page(schema_page_addresses, num_cols)[1];
 
                         attr.clear();
                         break;

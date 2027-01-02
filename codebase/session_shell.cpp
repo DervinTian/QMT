@@ -8,7 +8,7 @@
 #include "disk.h"
 
 // Usage command: g++ -g -std=c++20 globals.cpp globals_disk.cpp disk.cpp ram.cpp session_shell.cpp -o start_session
-
+// example run with: ./start_session /Users/dervint/Desktop/For_Fun/QMT/codebase/configs/trial user
 int main(int argc, char* argv[]){
     if(argc < 3){
         std::cout << "Please provide the correct arguments: ./start_session [config_path] [session_username]\n";
@@ -21,8 +21,7 @@ int main(int argc, char* argv[]){
     config_details session_config;
     session_config.session_user = session_username;
 
-    uint64_t config_address = initialize_config_page(config_path, session_config);
-    set_config_page_address(config_address);
+    initialize_session_config(config_path, session_config);
     apply_config(session_config);
 
     std::string command_string;

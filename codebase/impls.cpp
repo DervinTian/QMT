@@ -110,6 +110,9 @@ void select_qmt(const cmd_args &arguments){
         if(curr_mode == WHERE){
             fill_in_additional_cmds["where"](additional_cmd, add_args);
             where_additional_args[add_args.where.tbl_name].push_back(add_args);
+            for(auto &pair : arguments.select.table_columns){
+                where_additional_args[pair.first].push_back(add_args);
+            }
         }
         else if(curr_mode == JOIN){
             fill_in_additional_cmds["join"](additional_cmd, add_args);
@@ -160,7 +163,9 @@ void select_qmt(const cmd_args &arguments){
         exit_with_error(NULL_TABLE, smaller_table_size_name);
     }
 
-    std::vector<std::vector<std::string>> schema = read_schema(smaller_table_size_name);
+    int num_cols = 0;
+    std::vector<uint64_t> schema_page_addresses = read_schema(smaller_table_size_name, num_cols);
+    std::vector<std::vector<std::string>> schema = vectorize_schema_from_page(schema_page_addresses, num_cols);
 
     // Create a mapping to find which attribute goes to which column index
     std::unordered_map<std::string, int> attr_to_idx_mapping;
@@ -494,7 +499,9 @@ void update_qmt(const cmd_args &arguments){
     }
 
     // Read in the schema
-    std::vector<std::vector<std::string>> schema = read_schema(arguments.update.tbl_name);
+    int num_cols_tbl = 0;
+    std::vector<uint64_t> schema_page_addresses = read_schema(arguments.update.tbl_name, num_cols_tbl);
+    std::vector<std::vector<std::string>> schema = vectorize_schema_from_page(schema_page_addresses, num_cols_tbl);
 
     // Create a mapping to find which attribute goes to which column index, used later to find column_names and column_types
     std::unordered_map<std::string, int> attr_to_idx_mapping;
@@ -823,7 +830,9 @@ void copy_qmt(const cmd_args &arguments){
     }
 
     // read in schema, so that we can compare and make sure that we can actually copy the tables over
-    std::vector<std::vector<std::string>> original_tbl_schema = read_schema(arguments.copy.orig_table);
+    int num_cols_orig = 0;
+    std::vector<uint64_t> original_tbl_schema_page_addresses = read_schema(arguments.copy.orig_table, num_cols_orig);
+    std::vector<std::vector<std::string>> original_tbl_schema = vectorize_schema_from_page(original_tbl_schema_page_addresses, num_cols_orig);
 
     if(!table_exists(arguments.copy.copy_table)){
         create_qmt_disk(arguments.copy.copy_table, SESSION_USER);
@@ -832,7 +841,9 @@ void copy_qmt(const cmd_args &arguments){
         }
     }
 
-    std::vector<std::vector<std::string>> copy_tbl_schema = read_schema(arguments.copy.copy_table);
+    int num_cols_copy = 0;
+    std::vector<uint64_t> copy_tbl_schema_page_addresses = read_schema(arguments.copy.copy_table, num_cols_copy);
+    std::vector<std::vector<std::string>> copy_tbl_schema = vectorize_schema_from_page(copy_tbl_schema_page_addresses, num_cols_copy);
 
     if(original_tbl_schema[0].size() != copy_tbl_schema[0].size()){
         std::cout << original_tbl_schema[0].size() << " vs " << copy_tbl_schema[0].size() << std::endl;
@@ -872,8 +883,10 @@ void move_qmt(const cmd_args &arguments){
         exit_with_error(NULL_TABLE, arguments.copy.orig_table);
     }
 
+    int num_cols_orig = 0;
     // read in schema, so that we can compare and make sure that we can actually copy the tables over
-    std::vector<std::vector<std::string>> original_tbl_schema = read_schema(arguments.move.source_table);
+    std::vector<uint64_t> original_tbl_schema_page_addresses = read_schema(arguments.move.source_table, num_cols_orig);
+    std::vector<std::vector<std::string>> original_tbl_schema = vectorize_schema_from_page(original_tbl_schema_page_addresses, num_cols_orig);
 
     if(!table_exists(arguments.move.dest_table)){
         create_qmt_disk(arguments.move.dest_table, SESSION_USER);
@@ -883,7 +896,9 @@ void move_qmt(const cmd_args &arguments){
         }
     }
 
-    std::vector<std::vector<std::string>> copy_tbl_schema = read_schema(arguments.move.dest_table);
+    int num_cols_copy = 0;
+    std::vector<uint64_t> copy_tbl_schema_page_addresses = read_schema(arguments.move.dest_table, num_cols_copy);
+    std::vector<std::vector<std::string>> copy_tbl_schema = vectorize_schema_from_page(copy_tbl_schema_page_addresses, num_cols_copy);
 
     if(original_tbl_schema[0].size() != copy_tbl_schema[0].size()){
         std::cout << original_tbl_schema[0].size() << " vs " << copy_tbl_schema[0].size() << std::endl;
@@ -927,7 +942,9 @@ void append_qmt(const cmd_args &arguments){
         exit_with_error(NULL_TABLE, arguments.append.dest_table);
     }
 
-    std::vector<std::string> dest_schema_types = read_schema(arguments.append.dest_table)[1];
+    int num_cols = 0;
+    std::vector<uint64_t> dest_tbl_schema_page_addresses = read_schema(arguments.append.dest_table, num_cols);
+    std::vector<std::string> dest_schema_types = vectorize_schema_from_page(dest_tbl_schema_page_addresses, num_cols)[1];
 
     cmd_args inner_select_args;
     inner_select_args.select = arguments.append.select;
