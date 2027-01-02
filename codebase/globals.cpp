@@ -71,6 +71,7 @@ void apply_config(const config_details &session_config){
     set_num_pages(session_config.num_pages);
     set_swap_blocks(session_config.swap_blocks);
     set_user(session_config.session_user);
+    get_swap_blocks();
 }
 
 /*

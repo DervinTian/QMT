@@ -16,6 +16,7 @@ static int num_pinned_pages = 0;
 static uint64_t next_available_address = 0;
 static std::unordered_map<uint64_t, Page> page_table;
 static std::unordered_map<uint64_t, uint64_t> address_to_disk_block;
+std::unordered_set<uint64_t> swap_disk_blocks;
 
 // Used for the disk to be able to see which address it should pull into
 std::unordered_map<uint64_t, uint64_t> disk_block_to_address;
@@ -34,6 +35,14 @@ uint64_t get_new_address(){
     uint64_t return_address = next_available_address;
     next_available_address++;
     return return_address;
+}
+
+void get_swap_blocks(){
+    std::unordered_set<uint64_t> swap_blocks;
+    for(int i = 1; i < SWAP_BLOCKS; ++i){
+        swap_blocks.insert(i);
+    }
+    swap_disk_blocks = swap_blocks;
 }
 
 void flush_buffer(uint64_t address) {
@@ -87,11 +96,16 @@ uint64_t map_new_page(uint64_t disk_block) {
     Page* new_page_ptr = &page_table[new_page_address];
     new_page_ptr->disk_block_number = disk_block;
     address_to_disk_block[new_page_address] = disk_block;
-    disk_block_to_address[disk_block] = new_page_address;
     if(disk_block != 0){
         new_page_ptr->file_backed = 1;
         read_disk_block_into_page(new_page_ptr->disk_block_number, new_page_ptr->virtual_addy);
+        disk_block_to_address[disk_block] = new_page_address;
     } else {
+        uint64_t swap_block_num = *swap_disk_blocks.begin();
+        new_page_ptr->disk_block_number = swap_block_num;
+        new_page_ptr->file_backed = 0;
+        address_to_disk_block[new_page_address] = swap_block_num;
+        disk_block_to_address[swap_block_num] = new_page_address;
         for(int i = 0; i < PAGE_SIZE; ++i){
             new_page_ptr->page_contents[i] = 0;
         }

@@ -25,9 +25,11 @@ struct Page {
     char page_contents[PAGE_SIZE];
 };
 
+extern std::unordered_set<uint64_t> swap_disk_blocks;
 extern std::unordered_map<uint64_t, uint64_t> disk_block_to_address;
 
 void set_num_pages(uint32_t num_pages);
+void get_swap_blocks();
 uint64_t get_new_address();
 void flush_buffer(uint64_t address);
 uint64_t map_new_page(uint64_t disk_block);

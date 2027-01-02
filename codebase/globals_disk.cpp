@@ -217,7 +217,7 @@ std::unordered_set<int> get_free_blocks(){
     std::unordered_set<int> all_blocks;
     std::unordered_set<int> curr_used_blocks;
 
-    for(int i = 1; i < NUM_DISK_BLOCKS; ++i){
+    for(int i = SWAP_BLOCKS; i < NUM_DISK_BLOCKS; ++i){
         all_blocks.insert(i);
     }
 
